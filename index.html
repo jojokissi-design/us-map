@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Interactive US States</title>
+
+  <!-- Leaflet CSS -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      background: #0f172a;
+      color: #f9fafb;
+    }
+
+    header {
+      padding: 0.75rem 1.5rem;
+      background: #020617;
+      border-bottom: 1px solid #1f2937;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+
+    header h1 {
+      font-size: 1rem;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #e5e7eb;
+    }
+
+    header span {
+      font-size: 0.75rem;
+      color: #9ca3af;
+      opacity: 0.85;
+    }
+
+    #map-container {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+    }
+
+    #map {
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Tooltip */
+    .map-tooltip {
+      position: absolute;
+      padding: 0.35rem 0.55rem;
+      background: rgba(15, 23, 42, 0.95);
+      color: #f9fafb;
+      border-radius: 0.375rem;
+      font-size: 0.75rem;
+      pointer-events: none;
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.45);
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      display: none;
+      z-index: 500;
+      max-width: 220px;
+      line-height: 1.3;
+    }
+
+    .map-tooltip strong {
+      font-weight: 600;
+    }
+
+    .map-tooltip .metric {
+      display: block;
+      color: #a5b4fc;
+      margin-top: 0.15rem;
+    }
+
+    /* Modal */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.75);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+      padding: 1rem;
+    }
+
+    .modal-overlay.visible {
+      display: flex;
+    }
+
+    .modal {
+      background: #020617;
+      border-radius: 0.75rem;
+      max-width: 420px;
+      width: 100%;
+      padding: 1.25rem 1.5rem 1.5rem;
+      box-shadow: 0 20px 60px rgba(15, 23, 42, 0.75);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      position: relative;
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 0.75rem;
+      margin-bottom: 0.5rem;
+    }
+
+    .modal-title {
+      font-size: 1.1rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: #e5e7eb;
+    }
+
+    .modal-tag {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: #a5b4fc;
+      padding: 0.15rem 0.4rem;
+      border-radius: 999px;
+      border: 1px solid rgba(129, 140, 248, 0.6);
+      background: rgba(15, 23, 42, 0.7);
+    }
+
+    .modal-close {
+      position: absolute;
+      right: 0.9rem;
+      top: 0.8rem;
+      border: none;
+      background: transparent;
+      color: #9ca3af;
+      font-size: 1.25rem;
+      cursor: pointer;
+      line-height: 1;
+      padding: 0.1rem;
+      border-radius: 999px;
+    }
+
+    .modal-close:hover {
+      color: #e5e7eb;
+      background: rgba(15, 23, 42, 0.9);
+    }
+
+    .modal-body {
+      font-size: 0.85rem;
+      color: #d1d5db;
+      line-height: 1.5;
+      margin-bottom: 0.75rem;
+    }
+
+    .modal-metrics {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.6rem 1rem;
+      font-size: 0.8rem;
+      margin-bottom: 0.75rem;
+    }
+
+    .metric-label {
+      color: #9ca3af;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      font-size: 0.7rem;
+      margin-bottom: 0.12rem;
+    }
+
+    .metric-value {
+      color: #e5e7eb;
+      font-weight: 500;
+    }
+
+    .metric-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      padding: 0.2rem 0.45rem;
+      border-radius: 999px;
+      background: rgba(55, 65, 81, 0.4);
+      border: 1px solid rgba(75, 85, 99, 0.7);
+      font-size: 0.7rem;
+      color: #d1d5db;
+    }
+
+    .metric-pill-dot {
+      width: 0.35rem;
+      height: 0.35rem;
+      border-radius: 999px;
+      background: #22c55e;
+    }
+
+    /* Leaflet overrides / map theme */
+    .leaflet-container {
+      background: radial-gradient(circle at top, #1f2937 0, #020617 55%);
+      outline: none;
+    }
+
+    .leaflet-control-container .leaflet-control-zoom a {
+      border-radius: 0.5rem;
+      background: rgba(15, 23, 42, 0.94);
+      border-color: rgba(75, 85, 99, 0.85);
+      color: #e5e7eb;
+    }
+
+    .leaflet-control-container .leaflet-control-zoom a:hover {
+      background: rgba(30, 64, 175, 0.9);
+      color: #f9fafb;
+    }
+
+    /* State polygons */
+    .state-interactive {
+      cursor: pointer;
+    }
+
+    .state-inactive {
+      cursor: default;
+    }
+
+    @media (max-width: 640px) {
+      header {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+
+      .modal {
+        max-width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Interactive US States</h1>
+    <span>Hover / zoom / click on highlighted states to view details</span>
+  </header>
+
+  <div id="map-container">
+    <div id="map"></div>
+    <div id="map-tooltip" class="map-tooltip"></div>
+  </div>
+
+  <!-- Modal -->
+  <div id="state-modal" class="modal-overlay" aria-hidden="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <button class="modal-close" type="button" aria-label="Close">&times;</button>
+      <div class="modal-header">
+        <div>
+          <div id="modal-title" class="modal-title">State</div>
+          <div class="modal-tag">Focus Region</div>
+        </div>
+      </div>
+      <div id="modal-body" class="modal-body">
+        <!-- Description injected from JS -->
+      </div>
+
+      <div class="modal-metrics">
+        <div>
+          <div class="metric-label">Key Metric</div>
+          <div id="modal-metric" class="metric-value">—</div>
+        </div>
+        <div>
+          <div class="metric-label">Category</div>
+          <div id="modal-category" class="metric-value">—</div>
+        </div>
+      </div>
+
+      <div id="modal-footnote" class="metric-pill">
+        <span class="metric-pill-dot"></span>
+        <span>Example data – plug in your own</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Leaflet JS -->
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+
+  <script>
+    // States you want interactive
+    const INTERACTIVE_STATES = new Set([
+      "Colorado",
+      "Connecticut",
+      "Delaware",
+      "Florida",
+      "Georgia",
+      "Maine",
+      "Maryland",
+      "Massachusetts",
+      "New Jersey",
+      "New York",
+      "North Carolina",
+      "Ohio",
+      "Pennsylvania",
+      "Rhode Island",
+      "South Carolina",
+      "Texas",
+      "Virginia"
+    ]);
+
+    // Example data – replace with your real data
+    const STATE_DATA = {
+      "Colorado": {
+        metric: "218 active users",
+        category: "Mountain region",
+        summary: "Strong engagement from Denver and Colorado Springs.",
+        description: "Colorado is performing well across your key KPIs, especially in tech-focused metro areas. Consider targeted campaigns around outdoor + tech lifestyle."
+      },
+      "Connecticut": {
+        metric: "87 active users",
+        category: "Northeast",
+        summary: "Concentrated around Hartford and New Haven.",
+        description: "Connecticut is a lean but stable market. Growth opportunities around student populations and commuters."
+      },
+      "Delaware": {
+        metric: "34 active users",
+        category: "Mid-Atlantic",
+        summary: "Primarily around Wilmington.",
+        description: "Small but strategic corridor state. Could be used as a testing ground for new offers."
+      },
+      "Florida": {
+        metric: "640 active users",
+        category: "Southeast",
+        summary: "Major clusters in Orlando, Miami, Tampa.",
+        description: "Florida is one of your strongest growth markets, with a mix of tourism and long-term residents engaging heavily with your content."
+      },
+      "Georgia": {
+        metric: "275 active users",
+        category: "Southeast",
+        summary: "Atlanta drives most of the volume.",
+        description: "Atlanta’s metro area is the anchor here, with strong potential for events, partnerships, and regional campaigns."
+      },
+      "Maine": {
+        metric: "19 active users",
+        category: "Northeast",
+        summary: "Light but consistent activity.",
+        description: "Maine is a low-density but loyal audience – useful for testing slower-paced, story-driven content."
+      },
+      "Maryland": {
+        metric: "142 active users",
+        category: "Mid-Atlantic",
+        summary: "Strong around Baltimore and DC suburbs.",
+        description: "Maryland is a commuter-heavy, policy-adjacent region – ideal for professional and career-oriented messaging."
+      },
+      "Massachusetts": {
+        metric: "210 active users",
+        category: "Northeast",
+        summary: "Boston + college towns lead.",
+        description: "High concentration of students and young professionals. Great for education, tech, and creative campaigns."
+      },
+      "New Jersey": {
+        metric: "196 active users",
+        category: "Mid-Atlantic",
+        summary: "Dense activity along transit corridors.",
+        description: "New Jersey acts as a bridge between NYC and Philly markets, giving you access to multiple metros at once."
+      },
+      "New York": {
+        metric: "720 active users",
+        category: "Northeast",
+        summary: "New York City dominates engagement.",
+        description: "New York is your flagship market: high density, high competition, high upside. Ideal place to launch premium or experimental campaigns."
+      },
+      "North Carolina": {
+        metric: "231 active users",
+        category: "Southeast",
+        summary: "Raleigh–Durham and Charlotte are key.",
+        description: "North Carolina’s research triangle and banking hubs make it a prime region for tech, finance, and education-focused efforts."
+      },
+      "Ohio": {
+        metric: "188 active users",
+        category: "Midwest",
+        summary: "Distributed across several mid-sized cities.",
+        description: "Ohio is a good bellwether state with a mix of urban, suburban, and industrial communities."
+      },
+      "Pennsylvania": {
+        metric: "265 active users",
+        category: "Mid-Atlantic",
+        summary: "Philadelphia and Pittsburgh balance the state.",
+        description: "Pennsylvania gives you both East Coast urban density and midwestern-adjacent audiences in one region."
+      },
+      "Rhode Island": {
+        metric: "23 active users",
+        category: "Northeast",
+        summary: "Primarily around Providence.",
+        description: "Compact, easy-to-reach audience – excellent for region-specific pilots or collabs."
+      },
+      "South Carolina": {
+        metric: "122 active users",
+        category: "Southeast",
+        summary: "Activity clusters around Columbia and Charleston.",
+        description: "South Carolina is emerging, with steady growth in coastal and university areas."
+      },
+      "Texas": {
+        metric: "850 active users",
+        category: "South / Southwest",
+        summary: "Major clusters in Houston, Dallas, Austin, and San Antonio.",
+        description: "Texas is a powerhouse state for you. Diverse audiences and multiple major metros make it ideal for large-scale campaigns."
+      },
+      "Virginia": {
+        metric: "203 active users",
+        category: "Mid-Atlantic / Southeast",
+        summary: "Strong activity near DC suburbs and Richmond.",
+        description: "Virginia blends government-adjacent professionals with growing tech scenes – ideal for policy, tech, and business content."
+      }
+    };
+
+    // MAP INIT
+    const map = L.map("map", {
+      minZoom: 3,
+      maxZoom: 8,
+      zoomControl: true,
+      attributionControl: false
+    }).setView([37.8, -96], 4);
+
+    const tooltipEl = document.getElementById("map-tooltip");
+
+    function showTooltip(e, stateName) {
+      const data = STATE_DATA[stateName] || {};
+      tooltipEl.innerHTML = `
+        <strong>${stateName}</strong>
+        <span class="metric">${data.summary || "Click to view more details."}</span>
+      `;
+      tooltipEl.style.display = "block";
+      moveTooltip(e);
+    }
+
+    function moveTooltip(e) {
+      const { pageX, pageY } = e.originalEvent;
+      const offset = 16;
+      tooltipEl.style.left = pageX + offset + "px";
+      tooltipEl.style.top = pageY + offset + "px";
+    }
+
+    function hideTooltip() {
+      tooltipEl.style.display = "none";
+    }
+
+    // MODAL HANDLING
+    const modalOverlay = document.getElementById("state-modal");
+    const modalTitle = document.getElementById("modal-title");
+    const modalBody = document.getElementById("modal-body");
+    const modalMetric = document.getElementById("modal-metric");
+    const modalCategory = document.getElementById("modal-category");
+    const modalCloseBtn = document.querySelector(".modal-close");
+
+    function openModal(stateName) {
+      const data = STATE_DATA[stateName] || {};
+      modalTitle.textContent = stateName;
+      modalBody.textContent =
+        data.description ||
+        "No additional description yet. Plug in your own content for this state.";
+      modalMetric.textContent = data.metric || "—";
+      modalCategory.textContent = data.category || "—";
+
+      modalOverlay.classList.add("visible");
+      modalOverlay.setAttribute("aria-hidden", "false");
+    }
+
+    function closeModal() {
+      modalOverlay.classList.remove("visible");
+      modalOverlay.setAttribute("aria-hidden", "true");
+    }
+
+    modalCloseBtn.addEventListener("click", closeModal);
+    modalOverlay.addEventListener("click", (e) => {
+      if (e.target === modalOverlay) {
+        closeModal();
+      }
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        closeModal();
+      }
+    });
+
+    // LOAD GEOJSON FOR US STATES
+    const US_STATES_URL =
+      "https://raw.githubusercontent.com/PublicaMundi/MappingAPI/master/data/geojson/us-states.json";
+
+    let geojsonLayer;
+
+    function styleFeature(feature) {
+      const name = feature.properties && feature.properties.name;
+      const isInteractive = INTERACTIVE_STATES.has(name);
+
+      return {
+        weight: 1,
+        color: isInteractive ? "#111827" : "#1f2937",
+        fillColor: isInteractive ? "#4f46e5" : "#1f2937",
+        fillOpacity: isInteractive ? 0.8 : 0.35,
+        className: isInteractive ? "state-interactive" : "state-inactive"
+      };
+    }
+
+    function onEachFeature(feature, layer) {
+      const name = feature.properties && feature.properties.name;
+      const isInteractive = INTERACTIVE_STATES.has(name);
+
+      if (!isInteractive) {
+        layer.on({
+          mouseover: function (e) {
+            const l = e.target;
+            l.setStyle({
+              weight: 1,
+              fillOpacity: 0.4
+            });
+          },
+          mouseout: function () {
+            geojsonLayer.resetStyle(layer);
+          }
+        });
+        return;
+      }
+
+      layer.on({
+        mouseover: function (e) {
+          const l = e.target;
+          l.setStyle({
+            weight: 2,
+            color: "#e5e7eb",
+            fillOpacity: 0.95
+          });
+          if (!L.Browser.ie && !L.Browser.opera && !L.Browser.edge) {
+            l.bringToFront();
+          }
+          showTooltip(e, name);
+        },
+        mousemove: function (e) {
+          moveTooltip(e);
+        },
+        mouseout: function () {
+          geojsonLayer.resetStyle(layer);
+          hideTooltip();
+        },
+        click: function () {
+          openModal(name);
+        }
+      });
+    }
+
+    fetch(US_STATES_URL)
+      .then((res) => res.json())
+      .then((data) => {
+        geojsonLayer = L.geoJSON(data, {
+          style: styleFeature,
+          onEachFeature: onEachFeature
+        }).addTo(map);
+
+        map.fitBounds(geojsonLayer.getBounds(), {
+          padding: [20, 20]
+        });
+      })
+      .catch((err) => {
+        console.error("Error loading US states GeoJSON:", err);
+      });
+  </script>
+</body>
+</html>
